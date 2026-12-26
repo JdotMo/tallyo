@@ -1,0 +1,105 @@
+name: Homelab image
+
+# Fork-only workflow. Builds the homelab branch and publishes it to this
+# fork's container registry. Kept separate from release.yml so upstream
+# changes merge cleanly.
+
+on:
+  push:
+    branches:
+      - homelab
+    paths-ignore:
+      - "deploy/**"
+      - "docs/**"
+      - "**.md"
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: homelab-image
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: Build and publish (linux/amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TARGET: x86_64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v7
+
+      # Registry names must be lowercase; the account name is not.
+      - name: Set image name
+        run: |
+          set -eu
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tallyo" >> "$GITHUB_ENV"
+          echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build web
+        working-directory: web
+        run: npm ci && VITE_APP_VERSION="homelab-$SHORT_SHA" npm run build
+
+      - uses: Swatinem/rust-cache@v2.9.2
+        with:
+          shared-key: homelab-amd64-${{ hashFiles('server-rs/rust-toolchain.toml') }}
+          workspaces: server-rs
+
+      - uses: ./.github/actions/setup-zigbuild
+        with:
+          targets: ${{ env.TARGET }}
+
+      - name: Build server with embedded web
+        run: |
+          set -eu
+          make -C server-rs sync-web
+          cd server-rs
+          cargo zigbuild --release --target "$TARGET"
+
+      - name: Build image
+        run: |
+          set -eu
+          install -D -m 0755 "server-rs/target/$TARGET/release/tallyo" dist/image/linux/amd64/tallyo
+          docker build --platform linux/amd64 \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label org.opencontainers.image.licenses=Apache-2.0 \
+            -t "$IMAGE:homelab" \
+            -t "$IMAGE:homelab-$SHORT_SHA" \
+            -f Dockerfile dist/image
+
+      # Start it the way the homelab stack does, with throwaway secrets.
+      - name: Smoke test
+        run: |
+          set -eu
+          docker run -d --name smoke -p 127.0.0.1:8080:8080 -v smoke-data:/data \
+            -e MASTER_PASSWORD="$(openssl rand -hex 16)" \
+            -e DB_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
+            "$IMAGE:homelab"
+          for _ in $(seq 1 30); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/healthz || true)"
+            if [ "$code" = 204 ]; then echo "healthy"; docker rm -f smoke; exit 0; fi
+            sleep 1
+          done
+          docker logs smoke
+          exit 1
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish
+        run: |
+          set -eu
+          docker push "$IMAGE:homelab-$SHORT_SHA"
+          docker push "$IMAGE:homelab"

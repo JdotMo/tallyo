@@ -1,0 +1,24 @@
+# Homelab stack for Portainer.
+#
+# Set MASTER_PASSWORD and DB_ENCRYPTION_KEY in Portainer under
+# "Environment variables". Never commit them: this repository is public.
+#
+# Port 8080 is plain HTTP on the LAN, so use this with test data only. Put
+# HTTPS in front and stop publishing the port before linking a real bank.
+#
+# Back up before redeploying a newer image; database migrations run on start.
+
+services:
+  tallyo:
+    image: ghcr.io/jdotmo/tallyo:homelab
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      MASTER_PASSWORD: ${MASTER_PASSWORD:?set this in Portainer}
+      DB_ENCRYPTION_KEY: ${DB_ENCRYPTION_KEY:?set this in Portainer}
+    volumes:
+      - tallyo-data:/data
+
+volumes:
+  tallyo-data:
