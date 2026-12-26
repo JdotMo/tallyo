@@ -1,6 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { graphql, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
+import { server } from '../../mocks/server'
 import { GraphqlTestProvider } from '../../test/renderWithProviders'
 import { PlaidTab } from './PlaidTab'
 
@@ -32,6 +34,16 @@ describe('PlaidTab', () => {
     await user.click(screen.getByRole('button', { name: /^save$/i }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('offers to store the first credential when none exist', async () => {
+    const user = userEvent.setup()
+    server.use(graphql.link('/query').query('PlaidCredentials', () => HttpResponse.json({ data: { plaidCredentials: { __typename: 'PlaidCredentialList', items: [] } } })))
+    render(<PlaidTab />, { wrapper: GraphqlTestProvider })
+
+    expect(await screen.findByText('No Plaid credentials')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /store credentials/i }))
+    expect(screen.getByLabelText(/client id/i)).toBeEnabled()
   })
 
   it('rotates and deletes an existing credential', async () => {

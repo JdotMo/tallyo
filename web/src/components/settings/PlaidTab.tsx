@@ -36,12 +36,14 @@ export function PlaidTab() {
   const connections = connectionResult.data?.connections.items ?? []
   const loading = credentialResult.fetching || connectionResult.fetching
   const error = credentialResult.error || connectionResult.error
+  const storeAction = canWrite('settings') ? <Button onClick={() => setModal({ mode: 'create' })}>+ Store credentials</Button> : null
 
   return (
     <section className="space-y-3">
       <QueryGate
         data={credentialResult.data && connectionResult.data}
         empty={credentials.length === 0}
+        emptyAction={storeAction}
         emptyTitle="No Plaid credentials"
         emptyDescription="Store credentials before linking Plaid accounts."
         error={error}
@@ -49,7 +51,7 @@ export function PlaidTab() {
       >
         <Card>
           <ListCardHeader
-            actions={canWrite('settings') ? <Button onClick={() => setModal({ mode: 'create' })}>+ Store credentials</Button> : null}
+            actions={storeAction}
             description="Store client credentials for linking accounts. Secrets are write-only and never displayed."
             title="Credentials"
           />
