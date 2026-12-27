@@ -1,24 +1,54 @@
 # Homelab stack for Portainer.
 #
-# Set MASTER_PASSWORD and DB_ENCRYPTION_KEY in Portainer under
+# Set MASTER_PASSWORD, DB_ENCRYPTION_KEY and TS_AUTHKEY in Portainer under
 # "Environment variables". Never commit them: this repository is public.
 #
-# Port 8080 is plain HTTP on the LAN, so use this with test data only. Put
-# HTTPS in front and stop publishing the port before linking a real bank.
+# Tailscale serves Tallyo over HTTPS at https://tallyo.<tailnet>.ts.net.
+# No port is published, so it cannot be reached over plain HTTP on the LAN.
 #
 # Back up before redeploying a newer image; database migrations run on start.
 
 services:
+  tailscale:
+    image: tailscale/tailscale:v1.106.6
+    hostname: tallyo
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:?set this in Portainer}
+      TS_AUTH_ONCE: "true"
+      TS_HOSTNAME: tallyo
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+    configs:
+      - source: serve
+        target: /config/serve.json
+
   tallyo:
     image: ghcr.io/jdotmo/tallyo:homelab
     restart: unless-stopped
-    ports:
-      - "8080:8080"
+    network_mode: service:tailscale
+    depends_on:
+      - tailscale
     environment:
       MASTER_PASSWORD: ${MASTER_PASSWORD:?set this in Portainer}
       DB_ENCRYPTION_KEY: ${DB_ENCRYPTION_KEY:?set this in Portainer}
     volumes:
       - tallyo-data:/data
 
+configs:
+  serve:
+    content: |
+      {
+        "TCP": { "443": { "HTTPS": true } },
+        "Web": {
+          "$${TS_CERT_DOMAIN}:443": {
+            "Handlers": { "/": { "Proxy": "http://127.0.0.1:8080" } }
+          }
+        }
+      }
+
 volumes:
   tallyo-data:
+  tailscale-state:
