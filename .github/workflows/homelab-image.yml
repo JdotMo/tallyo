@@ -22,8 +22,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test:
+    name: Server tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2.9.2
+        with:
+          shared-key: homelab-test-${{ hashFiles('server-rs/rust-toolchain.toml') }}
+          workspaces: server-rs
+
+      - name: Format
+        working-directory: server-rs
+        run: cargo fmt --check
+
+      - name: Test
+        working-directory: server-rs
+        run: cargo test --locked
+
   image:
     name: Build and publish (linux/amd64)
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
