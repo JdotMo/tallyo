@@ -17,6 +17,7 @@ import { AccountsPage } from './pages/AccountsPage'
 import { NetWorthPage } from './pages/NetWorthPage'
 import { PortfolioPage } from './pages/PortfolioPage'
 import { RecurringPage } from './pages/RecurringPage'
+import { SafeToSpendPage } from './pages/SafeToSpendPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { ReviewPage } from './pages/ReviewPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -209,6 +210,7 @@ function AppRoutes() {
             <Route element={transactionFeaturePage(canReadBudgets, <BudgetPage />)} path="budgets/:month" />
             <Route element={defaultReviewRoute === '/' ? <Navigate replace to={defaultRoute} /> : <Navigate replace to={defaultReviewRoute} />} path="review" />
             <Route element={transactionFeaturePage(canReadTransactions, <RecurringPage />)} path="recurring" />
+            <Route element={transactionFeaturePage(canReadTransactions && canReadAccounts && canReadWealth && !disableWealthTracking, <SafeToSpendPage />)} path="safe-to-spend" />
             <Route element={<Navigate replace to={!disableTransactionTracking && canReadTransactions ? '/settings/rules' : '/settings/general'} />} path="rules" />
             <Route element={<Navigate replace to={disableTransactionTracking ? '/settings/general' : '/settings/categories'} />} path="categories" />
             <Route element={<Navigate replace to="/settings/access" />} path="access" />

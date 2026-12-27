@@ -27,6 +27,7 @@ type DemoData = {
 const accountSpecs: Array<[string, string, Account['type'], string, number]> = [
   ['demo-checking', 'Rivera Household Checking', 'DEPOSITORY', '4821', 0],
   ['demo-savings', 'Rainy Day Savings', 'DEPOSITORY', '9924', 0],
+  ['demo-rental', 'Rental Checking', 'DEPOSITORY', '5530', 0],
   ['demo-visa', 'Chase Sapphire Preferred', 'CREDIT', '1187', 0],
   ['demo-amex', 'Amex Blue Cash', 'CREDIT', '3104', 1],
   ['demo-brokerage', 'Fidelity Brokerage', 'INVESTMENT', '4410', 0],
@@ -75,7 +76,7 @@ function snapshotFor(account: Account, today: Date, offset: number): AccountSnap
   const date = offset === 0 ? dateString(today) : dateString(monthDate(today, offset, 28))
   const progress = 23 - offset
   const market = 1 + progress * 0.012 - (progress >= 10 && progress <= 12 ? 0.13 : 0)
-  const balance = account.id === 'demo-checking' ? 4_100 + progress * 85 : account.id === 'demo-savings' ? 15_000 + progress * 410 : account.id === 'demo-visa' ? -(900 + ((progress * 313) % 1_600)) : account.id === 'demo-amex' ? -(700 + ((progress * 227) % 1_300)) : account.id === 'demo-mortgage' ? -(438_000 - progress * 1_250) : account.id === 'demo-wallet' ? money(0.09 * assets[6].currentPrice! * market + 1.8 * assets[7].currentPrice! * market) : account.id === 'demo-coinbase' ? money(0.03 * assets[6].currentPrice! * market) : account.id === 'demo-home' ? money(640_000 * (1 + progress * 0.004)) : account.id === 'demo-brokerage' ? money(52_000 * market) : money(83_000 * market)
+  const balance = account.id === 'demo-checking' ? 4_100 + progress * 85 : account.id === 'demo-savings' ? 15_000 + progress * 410 : account.id === 'demo-rental' ? 1_400 + progress * 45 : account.id === 'demo-visa' ? -(900 + ((progress * 313) % 1_600)) : account.id === 'demo-amex' ? -(700 + ((progress * 227) % 1_300)) : account.id === 'demo-mortgage' ? -(438_000 - progress * 1_250) : account.id === 'demo-wallet' ? money(0.09 * assets[6].currentPrice! * market + 1.8 * assets[7].currentPrice! * market) : account.id === 'demo-coinbase' ? money(0.03 * assets[6].currentPrice! * market) : account.id === 'demo-home' ? money(640_000 * (1 + progress * 0.004)) : account.id === 'demo-brokerage' ? money(52_000 * market) : money(83_000 * market)
   const holdings = holdingsFor(account, balance)
   return { __typename: 'AccountSnapshot', id: `snapshot-${account.id}-${date}`, accountId: account.id, date, balanceUSD: balance, netContributionUSD: balance, flagged: false, holdings }
 }
@@ -110,6 +111,7 @@ function buildTransactions(accounts: Account[], today: Date) {
       ...Array.from({ length: 3 }, (_, index) => create(monthOffset, 14 + index, 12 + index * 5, variance(44, 28), ['Blue Bottle Coffee', 'Nopalito', 'Neighborhood Ramen'][index], '2', 'demo-visa')),
       create(monthOffset, 17, 18, variance(86, 45), 'Target', '5', 'demo-amex', false, ['tag-family']), create(monthOffset, 18, 20, variance(52, 22), 'Shell', '7', 'demo-visa'), create(monthOffset, 19, 23, variance(68, 35), 'Amazon', '5', 'demo-amex'),
       create(monthOffset, 20, 24, 29.95, 'Corner Market', '1', 'demo-visa'), create(monthOffset, 21, 25, 68.4, 'Unknown Merchant', '5', 'demo-amex'), create(monthOffset, 22, 26, -42.5, 'Target Return', '9', 'demo-amex'),
+      create(monthOffset, 24, 4, -1_900, 'Maple Court Tenant', '14', 'demo-checking'), create(monthOffset, 25, 6, 1_500, 'Transfer to Rental', '4', 'demo-checking'), create(monthOffset, 26, 6, -1_500, 'Transfer from Checking', '4', 'demo-rental'), create(monthOffset, 27, 9, 1_350, 'Maple Court Mortgage', '10', 'demo-rental', true),
     ]
     if (monthOffset === 0) return [...monthly, create(monthOffset, 23, today.getUTCDate(), 14.75, 'Farmers Market', '1', 'demo-visa')]
     return monthOffset === 4 ? [...monthly, create(monthOffset, 23, 18, 1_240, 'Alaska Airlines', '13', 'demo-visa', false, ['tag-travel'])] : monthly
@@ -151,7 +153,7 @@ function budgetReportFor(transactions: Transaction[], today: Date, offset: numbe
 }
 
 function recurringChargesFor(transactions: Transaction[], today: Date): RecurringCharge[] {
-  return ['Acme Payroll', 'Northstar Mortgage', 'Pacific Gas & Electric', 'T-Mobile', 'Netflix', 'City Gym', 'State Farm Insurance'].map((merchantName, index) => {
+  return ['Acme Payroll', 'Northstar Mortgage', 'Pacific Gas & Electric', 'T-Mobile', 'Netflix', 'City Gym', 'State Farm Insurance', 'Maple Court Mortgage'].map((merchantName, index) => {
     const matches = transactions.filter((transaction) => transaction.merchantName === merchantName)
     const latest = [...matches].sort((left, right) => right.datetime.localeCompare(left.datetime))[0]
     return { __typename: 'RecurringCharge', id: `demo-recurring-${index}`, merchantName, estimatedAmount: Math.abs(latest.amount), interval: 'MONTHLY', status: 'MATURE', isActive: true, category: latest.category, transactions: matches, firstDate: matches.at(-1)!.datetime.slice(0, 10), lastDate: latest.datetime.slice(0, 10), lastAmount: Math.abs(latest.amount), isUserModified: false, nextExpectedDate: dateString(monthDate(today, -1, Number(latest.datetime.slice(8, 10)))) }

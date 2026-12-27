@@ -47,6 +47,7 @@ export const categories: Category[] = [
   { __typename: 'Category', id: '11', name: 'Insurance', emoji: '🛡️', groupName: 'Home', groupEmoji: '🏠', kind: 'EXPENSE', sortOrder: 3, plaidPFC2Codes: [] },
   { __typename: 'Category', id: '12', name: 'Subscriptions', emoji: '📺', groupName: 'Lifestyle', groupEmoji: '🎉', kind: 'EXPENSE', sortOrder: 3, plaidPFC2Codes: [] },
   { __typename: 'Category', id: '13', name: 'Travel', emoji: '✈️', groupName: 'Lifestyle', groupEmoji: '🎉', kind: 'EXPENSE', sortOrder: 4, plaidPFC2Codes: [] },
+  { __typename: 'Category', id: '14', name: 'Rental Income', emoji: '🏘️', groupName: 'Income', groupEmoji: '💰', kind: 'INCOME', sortOrder: 2, plaidPFC2Codes: [] },
 ]
 
 export const categoryGroups: CategoryGroup[] = ['Food', 'Income', 'Transfers', 'Lifestyle', 'Home', 'Transport', 'Health', 'Other'].map((name, index) => {

@@ -849,6 +849,7 @@ describe('App integration', () => {
     '/review/balances',
     '/review/assets',
     '/recurring',
+    '/safe-to-spend',
     '/accounts',
     '/accounts/acct-1',
     '/accounts/acct-1/info',
