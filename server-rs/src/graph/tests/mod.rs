@@ -10,6 +10,7 @@ mod node;
 mod presenter;
 mod real_estate;
 mod rule_splits;
+mod safe_to_spend;
 mod splits;
 mod taxes;
 mod taxes_pairing;

@@ -305,6 +305,8 @@ function withBudgetTypenames(report: typeof budgetReport) {
   }
 }
 
+let safeToSpendSettings: string | null = null
+
 export const handlers = [
   http.get(`${base}auth/config`, () => HttpResponse.json({ master_password_status: 'ENABLED', email_auth_enabled: true, google_auth_enabled: true, webauthn_enabled: true, disable_all_auth: disableAuthForStubApi, setup_complete: setupCompleteForStubApi(), scopes: [] })),
   http.get(`${base}auth/webauthn/credentials`, () => HttpResponse.json([])),
@@ -348,6 +350,11 @@ export const handlers = [
   api.query('Configuration', () => HttpResponse.json({ data: { configuration } })),
   api.query('GeneralConfiguration', () => HttpResponse.json({ data: { generalConfiguration: configuration.general, experimentalConfiguration: configuration.experimental } })),
   api.query('InstanceTimezone', () => HttpResponse.json({ data: { instanceTimezone: configuration.locale.timezone } })),
+  api.query('SafeToSpendSettings', () => HttpResponse.json({ data: { safeToSpendSettings } })),
+  api.mutation('SetSafeToSpendSettings', ({ variables }) => {
+    safeToSpendSettings = variables.settings as string
+    return HttpResponse.json({ data: { setSafeToSpendSettings: safeToSpendSettings } })
+  }),
   api.query('LlmModels', () => HttpResponse.json({ data: { llmModels: ['llama3', 'qwen2.5:7b-instruct'] } })),
   api.query('LlmCategorizationStatus', () => HttpResponse.json({ data: { llmCategorizationStatus: llmCategorizationStatus(true) } })),
   api.mutation('UpdateConfiguration', ({ variables }) => {

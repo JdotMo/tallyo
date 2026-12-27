@@ -1,0 +1,85 @@
+name: Homelab branch checks
+
+# Fork-only workflow. Checks work-in-progress branches without publishing
+# anything. The homelab branch itself is covered by homelab-image.yml.
+
+on:
+  push:
+    branches-ignore:
+      - main
+      - homelab
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homelab-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Server ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: tests
+            command: cargo test --locked
+          - check: lint
+            command: cargo clippy --locked --all-targets -- -D warnings
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2.9.2
+        with:
+          shared-key: homelab-${{ matrix.check == 'tests' && 'test' || matrix.check }}-${{ hashFiles('server-rs/rust-toolchain.toml') }}
+          workspaces: |
+            server-rs
+            server-rs/tools/graphql-gen
+
+      # Generated and formatted here because not every machine has Rust. The
+      # last step still fails the run until the result is committed.
+      - name: Generate and format
+        working-directory: server-rs
+        run: |
+          cargo run --quiet --locked --manifest-path tools/graphql-gen/Cargo.toml -- ../schema src/schema/generated.rs
+          cargo fmt
+          git diff > ../generated.patch
+
+      - uses: actions/upload-artifact@v7
+        if: matrix.check == 'tests'
+        with:
+          name: generated-patch
+          path: generated.patch
+
+      - name: Server ${{ matrix.check }}
+        working-directory: server-rs
+        run: ${{ matrix.command }}
+
+      - name: Generated code is committed
+        if: always()
+        run: git diff --exit-code --stat -- server-rs
+
+  web:
+    name: Web checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npx vitest run --exclude 'tests/e2e/**'
+      - run: npm run build

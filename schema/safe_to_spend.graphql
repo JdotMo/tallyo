@@ -1,0 +1,15 @@
+# =============================================================================
+# Safe to Spend — homelab fork. Settings for the web app's Safe to Spend page.
+# =============================================================================
+
+extend type Query {
+  """Safe to Spend settings, as a JSON object whose shape the web app owns. Null until set up."""
+  safeToSpendSettings: String
+    @requiresScope(scope: "read:wealth")
+}
+
+extend type Mutation {
+  """Replace the Safe to Spend settings shared by every device. Returns what was stored."""
+  setSafeToSpendSettings(settings: String!): String!
+    @requiresScope(scope: "write:wealth")
+}

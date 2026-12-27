@@ -16,6 +16,7 @@ pub mod middleware;
 pub mod money;
 pub mod pfc2;
 pub mod portfolio;
+pub mod safe_to_spend;
 pub mod schema;
 pub mod taxes;
 pub mod transactions;

@@ -44,7 +44,8 @@ export function SafeToSpendBreakdown({ result }: { result: SafeToSpendResult }) 
     { label: 'Money to move aside', amount: result.heldForReserve },
     { label: 'Bills before payday', amount: result.billsTotal },
     { label: 'Credit cards', amount: result.cardsOwed },
-    { label: 'Savings', amount: result.savingsLeft },
+    { label: `Still to put away for ${result.billFund?.name}`, amount: result.billFund?.shortfall ?? 0 },
+    { label: 'Still to save', amount: result.savingsLeft },
   ].filter(({ amount }) => amount > 0)
 
   return (
@@ -58,6 +59,26 @@ export function SafeToSpendBreakdown({ result }: { result: SafeToSpendResult }) 
       {result.reserveBalance === null ? null : (
         <p className="border-t border-border bg-raised px-4 py-3 text-[13px] text-text-muted">Set aside and not counted: <span className="font-medium tabular-nums text-text-1">{formatSignedCurrency(result.reserveBalance)}</span></p>
       )}
+    </Card>
+  )
+}
+
+export function SavingsCard({ fundExpected, result }: { fundExpected: boolean; result: SafeToSpendResult }) {
+  const { billFund, savingsBalance } = result
+  if (savingsBalance === null) return null
+  return (
+    <Card aria-label="Your savings" as="section">
+      <h2 className="px-4 pt-3.5 text-sm font-semibold text-text-1">Your savings</h2>
+      <dl className="divide-y divide-border">
+        <BreakdownRow label="In your savings accounts">{formatSignedCurrency(savingsBalance)}</BreakdownRow>
+        {billFund ? <BreakdownRow label={`Put away for ${billFund.name}`}>{`−${formatCurrency(billFund.inSavings)}`}</BreakdownRow> : null}
+        {billFund ? <BreakdownRow label="Actually saved" strong>{formatSignedCurrency(savingsBalance - billFund.inSavings)}</BreakdownRow> : null}
+      </dl>
+      {billFund ? (
+        <p className="border-t border-border bg-raised px-4 py-3 text-[13px] text-text-muted">{billFund.name}: about {formatCurrency(billFund.billAmount)} expected around {formatDisplayDate(billFund.dueDate)}.</p>
+      ) : fundExpected ? (
+        <p className="border-t border-border bg-raised px-4 py-3 text-[13px] text-text-muted">No recent payment found for the bill you save up for, so none of this is counted as bill money.</p>
+      ) : null}
     </Card>
   )
 }

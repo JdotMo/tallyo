@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react'
-import { isPaydayValid } from '../../hooks/useSafeToSpendSettings'
 import { useCategories } from '../../hooks/useEntityQueries'
 import type { Account } from '../../types/graphql'
 import { accountDisplayLabel } from '../../utils/accounts'
 import type { AccountRole, PayFrequency, SafeToSpendSettings } from '../../utils/safeToSpend'
+import { isPaydayValid } from '../../utils/safeToSpendSettings'
 import { FormError, SectionLabel, SelectField, TextField } from '../common/FormControls'
 import { Modal, ModalActions } from '../common/Modal'
 import { ModalHeader } from '../common/ModalHeader'
@@ -37,15 +37,17 @@ function defaultRoles(accounts: Account[]): Record<string, RoleChoice> {
   }))
 }
 
-function parseSavings(value: string) {
+function parseDollars(value: string) {
   const amount = Number(value.replace(/[$,\s]/g, ''))
   return Number.isFinite(amount) && amount >= 0 ? amount : null
 }
 
-export function SafeToSpendSettingsModal({ accounts, onClose, onSave, settings }: {
+export function SafeToSpendSettingsModal({ accounts, onClose, onSave, saving, settings }: {
   accounts: Account[]
   onClose: () => void
-  onSave: (settings: SafeToSpendSettings) => void
+  /** Resolves to an error message, or null once saved. */
+  onSave: (settings: SafeToSpendSettings) => Promise<string | null>
+  saving: boolean
   settings: SafeToSpendSettings | null
 }) {
   const { categories } = useCategories()
@@ -57,18 +59,24 @@ export function SafeToSpendSettingsModal({ accounts, onClose, onSave, settings }
   const [nextPayday, setNextPayday] = useState(settings?.nextPayday ?? '')
   const [payFrequency, setPayFrequency] = useState<PayFrequency>(settings?.payFrequency ?? 'BIWEEKLY')
   const [savings, setSavings] = useState(settings ? String(settings.savingsPerPaycheck) : '')
+  const [fundCategoryId, setFundCategoryId] = useState(settings?.billFund?.categoryId ?? '')
+  const [fundPerPaycheck, setFundPerPaycheck] = useState(settings?.billFund ? String(settings.billFund.perPaycheck) : '')
   const [error, setError] = useState<string | null>(null)
 
   const hasReserve = choices.some((account) => roles[account.id] === 'RESERVE')
+  const hasSavings = choices.some((account) => roles[account.id] === 'SAVINGS')
   const incomeCategories = categories.filter((category) => category.kind === 'INCOME')
+  const expenseCategories = categories.filter((category) => category.kind === 'EXPENSE')
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    const savingsPerPaycheck = parseSavings(savings)
+    const savingsPerPaycheck = parseDollars(savings)
+    const perPaycheck = hasSavings && fundCategoryId ? parseDollars(fundPerPaycheck) : 0
     if (!choices.some((account) => roles[account.id] === 'SPENDING')) return setError('Choose at least one everyday spending account.')
     if (!isPaydayValid(nextPayday)) return setError('Enter your next payday.')
     if (savingsPerPaycheck === null) return setError('Enter savings as a dollar amount, or leave it blank.')
-    onSave({
+    if (hasSavings && fundCategoryId && !perPaycheck) return setError('Enter how much you put away for the bill from each paycheck.')
+    setError(await onSave({
       accountRoles: Object.fromEntries(choices.flatMap((account) => {
         const role = roles[account.id]
         return role && role !== 'IGNORE' ? [[account.id, role]] : []
@@ -77,13 +85,14 @@ export function SafeToSpendSettingsModal({ accounts, onClose, onSave, settings }
       nextPayday,
       payFrequency,
       savingsPerPaycheck,
-    })
+      billFund: perPaycheck ? { categoryId: fundCategoryId, perPaycheck } : null,
+    }))
   }
 
   return (
     <Modal label="Safe to spend settings" onClose={onClose} scrollable>
       <form className="space-y-5" noValidate onSubmit={handleSubmit}>
-        <ModalHeader onClose={onClose} subtitle="Saved on this device only." title="Safe to spend settings" />
+        <ModalHeader onClose={onClose} subtitle="Shared by all your devices." title="Safe to spend settings" />
         <section className="space-y-3">
           <SectionLabel>Paychecks</SectionLabel>
           <div className="grid grid-cols-2 gap-3">
@@ -116,8 +125,21 @@ export function SafeToSpendSettingsModal({ accounts, onClose, onSave, settings }
             <p className="text-xs text-text-muted">When this arrives in an everyday account, it isn’t counted as spendable, even before you move it.</p>
           </section>
         ) : null}
+        {hasSavings ? (
+          <section className="space-y-3">
+            <SectionLabel>Bill money kept in savings</SectionLabel>
+            <SelectField
+              label="Monthly bill you save up for"
+              onChange={setFundCategoryId}
+              options={[{ label: 'None', value: '' }, ...expenseCategories.map((category) => ({ label: `${category.emoji} ${category.name}`, value: category.id }))]}
+              value={fundCategoryId}
+            />
+            {fundCategoryId ? <TextField inputMode="decimal" label="Put away from each paycheck ($)" onChange={setFundPerPaycheck} placeholder="0" value={fundPerPaycheck} /> : null}
+            <p className="text-xs text-text-muted">This money sits in savings but belongs to the bill, so it isn’t counted as saved.</p>
+          </section>
+        ) : null}
         {error ? <FormError role="alert">{error}</FormError> : null}
-        <ModalActions onCancel={onClose} />
+        <ModalActions busy={saving} disabled={saving} onCancel={onClose} />
       </form>
     </Modal>
   )

@@ -26,6 +26,7 @@ const settings: SafeToSpendSettings = {
   nextPayday: '2026-06-19',
   payFrequency: 'BIWEEKLY',
   savingsPerPaycheck: 100,
+  billFund: null,
 }
 
 const accounts = [account('checking', 3_000), account('rental', 900), account('visa', -400), account('savings', 50)]
@@ -160,5 +161,75 @@ describe('calculateSafeToSpend', () => {
     expect(calculate({ transactions: [saved(60, '2026-06-05')] })?.savingsLeft).toBe(40)
     expect(calculate({ transactions: [saved(150, '2026-06-06')] })?.savingsLeft).toBe(0)
     expect(calculate({ transactions: [saved(60, '2026-06-04')] })?.savingsLeft).toBe(100)
+  })
+
+  it('stops counting savings that were taken back out', () => {
+    const moved = (amount: number, date: string) => transaction('savings', date, -amount, 'Transfer', transfer)
+    expect(calculate({ transactions: [moved(150, '2026-06-05'), moved(-80, '2026-06-08')] })?.savingsLeft).toBe(30)
+    expect(calculate({ transactions: [moved(50, '2026-06-05'), moved(-500, '2026-06-08')] })?.savingsLeft).toBe(100)
+  })
+
+  describe('a bill saved up for in savings', () => {
+    // Paychecks land on May 8, May 22, Jun 5 and Jun 19.
+    const withFund: SafeToSpendSettings = { ...settings, billFund: { categoryId: 'mortgage', perPaycheck: 900 } }
+    const mortgage = category('mortgage', 'EXPENSE')
+    const paid = (date: string, amount = 2_000) => transaction('checking', date, amount, 'Home Lender', mortgage)
+    const moved = (amount: number, date: string) => transaction('savings', date, -amount, 'Transfer', transfer)
+    const withSavings = (balance: number | null) => [account('checking', 3_000), account('visa', -400), account('savings', balance)]
+    const fund = (transactions: Transaction[], savings: number | null = 5_000, extra: Partial<Parameters<typeof calculateSafeToSpend>[0]> = {}) =>
+      calculate({ settings: withFund, accounts: withSavings(savings), transactions, ...extra })
+
+    it('expects one share for every paycheck since the bill was paid', () => {
+      expect(fund([paid('2026-06-08')])?.billFund).toMatchObject({ needed: 0 })
+      expect(fund([paid('2026-06-01')])?.billFund).toMatchObject({ needed: 900 })
+      expect(fund([paid('2026-05-22')])?.billFund).toMatchObject({ name: 'mortgage', billAmount: 2_000, needed: 1_800, inSavings: 1_800, shortfall: 0, dueDate: '2026-06-22' })
+    })
+
+    it('counts a paycheck that lands the day the bill is paid', () => {
+      expect(fund([paid('2026-06-05')])?.billFund).toMatchObject({ needed: 900 })
+    })
+
+    it('never puts away more than the bill', () => {
+      expect(fund([paid('2026-05-22', 1_500)])?.billFund).toMatchObject({ needed: 1_500 })
+    })
+
+    it('needs the whole bill once it is due before payday', () => {
+      expect(fund([paid('2026-05-18')])?.billFund).toMatchObject({ dueDate: '2026-06-18', needed: 2_000 })
+      expect(fund([paid('2026-05-05')])?.billFund).toMatchObject({ dueDate: '2026-06-05', needed: 2_000 })
+    })
+
+    it('takes only what savings cannot cover off the safe amount', () => {
+      expect(fund([paid('2026-06-01')], 900)).toMatchObject({ safe: 2_500, billFund: { inSavings: 900, shortfall: 0 } })
+      expect(fund([paid('2026-06-01')], 250)).toMatchObject({ safe: 1_850, billFund: { inSavings: 250, shortfall: 650 } })
+      expect(fund([paid('2026-06-01')], -20)?.billFund).toMatchObject({ inSavings: 0, shortfall: 900 })
+    })
+
+    it('does not also list it as an upcoming bill', () => {
+      const charges = [charge('Home Lender', 2_000, '2026-06-18', { category: mortgage }), charge('Power', 80, '2026-06-18')]
+      expect(fund([paid('2026-05-18')], 5_000, { charges })?.bills.map((bill) => bill.name)).toEqual(['Power'])
+      expect(calculate({ charges })?.bills).toHaveLength(2)
+      expect(fund([], 5_000, { charges })).toMatchObject({ billFund: null, billsTotal: 2_080 })
+    })
+
+    it('does not count the bill share as saved', () => {
+      expect(fund([paid('2026-06-01'), moved(900, '2026-06-06')])?.savingsLeft).toBe(100)
+      expect(fund([paid('2026-06-01'), moved(900, '2026-06-06'), moved(60, '2026-06-08')])?.savingsLeft).toBe(40)
+      expect(fund([paid('2026-06-05'), moved(900, '2026-06-06'), moved(250, '2026-06-05'), moved(-400, '2026-06-09')])?.savingsLeft).toBe(100)
+    })
+
+    it('does not treat taking the bill money out as spending savings', () => {
+      const saved = moved(100, '2026-06-06')
+      // Out for a bill that is about to be paid: 1,100 of the 1,200 moved in was still needed for it.
+      expect(fund([paid('2026-05-10'), moved(1_200, '2026-06-06'), moved(-2_000, '2026-06-08')])?.savingsLeft).toBe(0)
+      // Out for a bill already paid this period.
+      expect(fund([paid('2026-06-08'), saved, moved(-2_000, '2026-06-07')])?.savingsLeft).toBe(0)
+      // Out after the bill was paid, so it was for something else.
+      expect(fund([paid('2026-06-08'), saved, moved(-2_000, '2026-06-09')])?.savingsLeft).toBe(100)
+    })
+
+    it('waits for the savings balance, and needs one only for the fund', () => {
+      expect(fund([paid('2026-06-01')], null)).toBeNull()
+      expect(calculate({ accounts: withSavings(null) })).toMatchObject({ savingsBalance: null })
+    })
   })
 })

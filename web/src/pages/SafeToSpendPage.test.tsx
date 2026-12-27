@@ -2,9 +2,11 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SAFE_TO_SPEND_STORAGE_KEY } from '../hooks/useSafeToSpendSettings'
 import { buildDemoData } from '../mocks/demo/data'
-import { captureQuery, mockGraphqlError, mockQuery } from '../test/msw'
+import { graphql, HttpResponse } from 'msw'
+import { server } from '../mocks/server'
+import { captureMutation, captureQuery, mockGraphqlError, mockQuery } from '../test/msw'
 import { renderWithProviders } from '../test/renderWithProviders'
-import type { Account, RecurringCharge } from '../types/graphql'
+import type { Account, RecurringCharge, Transaction } from '../types/graphql'
 import type { SafeToSpendSettings } from '../utils/safeToSpend'
 import { SafeToSpendPage } from './SafeToSpendPage'
 
@@ -21,17 +23,28 @@ const settings: SafeToSpendSettings = {
   nextPayday: '2026-06-19',
   payFrequency: 'BIWEEKLY',
   savingsPerPaycheck: 100,
+  billFund: null,
 }
 
 const power = { ...demo.recurringCharges.find((charge) => charge.merchantName === 'Pacific Gas & Electric')!, estimatedAmount: 150, nextExpectedDate: '2026-06-12', transactions: [] } satisfies RecurringCharge
 
-function setup({ charges = [power], saved = settings as SafeToSpendSettings | null, items = accounts } = {}) {
+function setup({ charges = [power], saved = settings as SafeToSpendSettings | null, items = accounts, payments = [] as Transaction[] } = {}) {
   vi.useFakeTimers({ now, toFake: ['Date'] })
-  if (saved) localStorage.setItem(SAFE_TO_SPEND_STORAGE_KEY, JSON.stringify(saved))
+  mockQuery('SafeToSpendSettings', { safeToSpendSettings: saved ? JSON.stringify(saved) : null })
   mockQuery('Accounts', { accounts: { __typename: 'AccountList', items } })
   mockQuery('RecurringCharges', { recurringCharges: { __typename: 'RecurringChargeList', items: charges } })
   mockQuery('Categories', { categories: { __typename: 'CategoryList', items: demo.categories } })
-  return captureQuery('Transactions', { transactions: { __typename: 'TransactionConnection', edges: [], pageInfo: { __typename: 'PageInfo', hasNextPage: false, hasPreviousPage: false, startCursor: null, endCursor: null }, totalCount: 0 } })
+  return captureQuery('Transactions', { transactions: { __typename: 'TransactionConnection', edges: payments.map((node) => ({ __typename: 'TransactionEdge', cursor: node.id, node })), pageInfo: { __typename: 'PageInfo', hasNextPage: false, hasPreviousPage: false, startCursor: null, endCursor: null }, totalCount: 0 } })
+}
+
+/** Like the server: stores what it is sent and hands it back. */
+function acceptSaves() {
+  const saves: SafeToSpendSettings[] = []
+  server.use(graphql.link('/query').mutation('SetSafeToSpendSettings', ({ variables }) => {
+    saves.push(JSON.parse(variables.settings as string) as SafeToSpendSettings)
+    return HttpResponse.json({ data: { setSafeToSpendSettings: variables.settings } })
+  }))
+  return saves
 }
 
 const renderPage = () => renderWithProviders(<SafeToSpendPage />, { withGraphql: true })
@@ -62,6 +75,7 @@ describe('SafeToSpendPage', () => {
   it('sets up from scratch and remembers the answers', async () => {
     const user = userEvent.setup()
     setup({ saved: null })
+    const saves = acceptSaves()
     renderPage()
 
     await user.click(await screen.findByRole('button', { name: 'Set it up' }))
@@ -85,12 +99,13 @@ describe('SafeToSpendPage', () => {
     await user.click(dialog.getByRole('button', { name: 'Save' }))
 
     expect(await screen.findByTestId('safe-amount')).toHaveTextContent('$4,000.00')
-    expect(JSON.parse(localStorage.getItem(SAFE_TO_SPEND_STORAGE_KEY)!)).toEqual({ ...settings, accountRoles: { ...settings.accountRoles, 'demo-savings': 'SAVINGS' } })
+    expect(saves.at(-1)).toEqual({ ...settings, accountRoles: { ...settings.accountRoles, 'demo-savings': 'SAVINGS' } })
   })
 
   it('recalculates after an edit', async () => {
     const user = userEvent.setup()
     setup()
+    acceptSaves()
     renderPage()
 
     await user.click(await screen.findByRole('button', { name: 'Edit' }))
@@ -115,11 +130,67 @@ describe('SafeToSpendPage', () => {
   })
 
   it('starts over when the saved settings are unreadable', async () => {
-    setup({ saved: null })
-    localStorage.setItem(SAFE_TO_SPEND_STORAGE_KEY, '{"nextPayday":"soon"')
+    setup()
+    mockQuery('SafeToSpendSettings', { safeToSpendSettings: '{"nextPayday":"soon"' })
     renderPage()
 
     expect(await screen.findByRole('button', { name: 'Set it up' })).toBeInTheDocument()
+  })
+
+  it('shares what this device saved before settings were shared', async () => {
+    setup({ saved: null })
+    const { billFund, ...older } = settings
+    localStorage.setItem(SAFE_TO_SPEND_STORAGE_KEY, JSON.stringify(older))
+    const saves = acceptSaves()
+    renderPage()
+
+    expect(await screen.findByTestId('safe-amount')).toHaveTextContent('$4,000.00')
+    await waitFor(() => expect(saves).toEqual([{ ...older, billFund }]))
+  })
+
+  it('prefers the shared settings over ones left on this device', async () => {
+    setup()
+    localStorage.setItem(SAFE_TO_SPEND_STORAGE_KEY, JSON.stringify({ ...settings, savingsPerPaycheck: 900 }))
+    const saves = captureMutation('SetSafeToSpendSettings', { setSafeToSpendSettings: '{}' })
+    renderPage()
+
+    expect(await screen.findByTestId('safe-amount')).toHaveTextContent('$4,000.00')
+    expect(saves.called).toBe(false)
+  })
+
+  it('keeps the form open when saving fails', async () => {
+    const user = userEvent.setup()
+    setup()
+    mockGraphqlError('SetSafeToSpendSettings', 'forbidden: write:wealth access required', { kind: 'mutation' })
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('write:wealth access required')
+    expect(screen.getByRole('dialog', { name: 'Safe to spend settings' })).toBeInTheDocument()
+  })
+
+  it('splits bill money from real savings', async () => {
+    const user = userEvent.setup()
+    const withSavings = { ...settings, accountRoles: { ...settings.accountRoles, 'demo-savings': 'SAVINGS' as const } }
+    const groceries = demo.categories.find((category) => category.kind === 'EXPENSE')!
+    const payment = { ...demo.allTransactions.find((transaction) => transaction.account.id === 'demo-checking')!, id: 'bill', amount: 1_200, category: groceries, datetime: '2026-06-01T12:00:00', pending: false } satisfies Transaction
+    setup({ saved: withSavings, payments: [payment] })
+    const saves = acceptSaves()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }))
+    await user.selectOptions(screen.getByLabelText('Monthly bill you save up for'), await screen.findByRole('option', { name: `${groceries.emoji} ${groceries.name}` }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter how much you put away')
+    await user.type(screen.getByLabelText('Put away from each paycheck ($)'), '600')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    const card = within(await screen.findByRole('region', { name: 'Your savings' }))
+    expect(await card.findByText('−$600.00')).toBeInTheDocument()
+    expect(card.getByText('$300.00')).toBeInTheDocument()
+    expect(card.getByText(/about \$1,200.00 expected around Jul 1, 2026/)).toBeInTheDocument()
+    expect(saves.at(-1)?.billFund).toEqual({ categoryId: groceries.id, perPaycheck: 600 })
   })
 
   it('reports a failed load', async () => {

@@ -114,6 +114,7 @@ delegate!(QueryResolvers for Query {
     balance_snapshot_reviews() -> BalanceSnapshotReviewList => |resolver| resolver.balance_snapshot_reviews();
     account_snapshot(input: AccountSnapshotInput) -> Option<AccountSnapshot> => |resolver| resolver.account_snapshot(input);
     account_snapshots(input: AccountSnapshotsInput) -> AccountSnapshotConnection => |resolver| resolver.account_snapshots(input);
+    safe_to_spend_settings() -> Option<String> => |resolver| resolver.safe_to_spend_settings();
     tax_profiles(input: Option<TaxProfilesInput>) -> TaxProfileList => |resolver| resolver.tax_profiles(input);
     tax_estimate(input: TaxEstimateInput) -> Option<TaxEstimate> => |resolver| resolver.tax_estimate(input);
     tax_rates(input: TaxRatesInput) -> TaxRates => |resolver| resolver.tax_rates(input);
@@ -178,6 +179,7 @@ delegate!(MutationResolvers for Mutation {
     unlink_real_estate(id: ID) -> bool => |resolver| resolver.unlink_real_estate(&id);
     resolve_balance_review(input: ResolveBalanceReviewInput) -> ResolveBalanceReviewPayload => |resolver| resolver.resolve_balance_review(input);
     change_account_snapshot(input: ChangeAccountSnapshotInput) -> ChangeAccountSnapshotPayload => |resolver| resolver.change_account_snapshot(input);
+    set_safe_to_spend_settings(settings: String) -> String => |resolver| resolver.set_safe_to_spend_settings(settings);
     set_tax_profile(input: SetTaxProfileInput) -> SetTaxProfilePayload => |resolver| resolver.set_tax_profile(input);
     delete_tax_profile(input: DeleteTaxProfileInput) -> DeleteTaxProfilePayload => |resolver| resolver.delete_tax_profile(input);
     create_tax_pay_stub(input: CreateTaxPayStubInput) -> CreateTaxPayStubPayload => |resolver| resolver.create_tax_pay_stub(input);

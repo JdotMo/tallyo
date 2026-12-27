@@ -15,6 +15,7 @@ mod real_estate;
 mod reference;
 mod roots;
 mod rules;
+mod safe_to_spend;
 mod simplefin;
 mod snapshots;
 mod spending;

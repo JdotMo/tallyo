@@ -656,6 +656,12 @@ export const UNLINK_REAL_ESTATE_MUTATION = gql`
 `
 
 
+export const SET_SAFE_TO_SPEND_SETTINGS_MUTATION = gql`
+  mutation SetSafeToSpendSettings($settings: String!) {
+    setSafeToSpendSettings(settings: $settings)
+  }
+`
+
 export const SET_BUDGET_MUTATION = gql`
   ${CATEGORY_FIELDS}
   mutation SetBudget($input: SetBudgetInput!) {

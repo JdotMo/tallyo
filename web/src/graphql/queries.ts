@@ -644,6 +644,12 @@ export const INSTANCE_TIMEZONE_QUERY = gql`
   }
 `
 
+export const SAFE_TO_SPEND_SETTINGS_QUERY = gql`
+  query SafeToSpendSettings {
+    safeToSpendSettings
+  }
+`
+
 export const LLM_MODELS_QUERY = gql`
   query LlmModels($provider: LlmProvider!, $url: String!, $apiKey: String) {
     llmModels(provider: $provider, url: $url, apiKey: $apiKey)

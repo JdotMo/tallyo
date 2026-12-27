@@ -1,59 +1,50 @@
-import { useState } from 'react'
-import { parseLocalDate } from '../utils/dates'
-import type { AccountRole, PayFrequency, SafeToSpendSettings } from '../utils/safeToSpend'
+import { useEffect, useMemo, useRef } from 'react'
+import { useMutation, useQuery } from 'urql'
+import { SET_SAFE_TO_SPEND_SETTINGS_MUTATION } from '../graphql/mutations'
+import { SAFE_TO_SPEND_SETTINGS_QUERY } from '../graphql/queries'
+import type { SafeToSpendSettings } from '../utils/safeToSpend'
+import { parseSafeToSpendSettings } from '../utils/safeToSpendSettings'
 
+/** Where the first version kept settings, one browser at a time. */
 export const SAFE_TO_SPEND_STORAGE_KEY = 'safe-to-spend-v1'
 
-const ROLES: readonly AccountRole[] = ['SPENDING', 'RESERVE', 'CARD', 'SAVINGS']
-const FREQUENCIES: readonly PayFrequency[] = ['WEEKLY', 'BIWEEKLY', 'MONTHLY']
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-export function isPaydayValid(value: unknown): value is string {
-  return typeof value === 'string' && /^20\d{2}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(parseLocalDate(value).getTime())
-}
-
-function parseSettings(raw: string | null): SafeToSpendSettings | null {
-  if (!raw) return null
-  const parsed: unknown = JSON.parse(raw)
-  if (!isRecord(parsed) || !isRecord(parsed.accountRoles) || !isPaydayValid(parsed.nextPayday)) return null
-  const payFrequency = FREQUENCIES.find((frequency) => frequency === parsed.payFrequency)
-  if (!payFrequency) return null
-  const { reserveIncomeCategoryId, savingsPerPaycheck } = parsed
-  return {
-    accountRoles: Object.fromEntries(Object.entries(parsed.accountRoles).flatMap(([id, value]) => {
-      const role = ROLES.find((item) => item === value)
-      return role ? [[id, role]] : []
-    })),
-    reserveIncomeCategoryId: typeof reserveIncomeCategoryId === 'string' ? reserveIncomeCategoryId : null,
-    nextPayday: parsed.nextPayday,
-    payFrequency,
-    savingsPerPaycheck: typeof savingsPerPaycheck === 'number' && savingsPerPaycheck > 0 ? savingsPerPaycheck : 0,
-  }
-}
-
-function loadSettings() {
+function loadDeviceSettings() {
   try {
-    return parseSettings(localStorage.getItem(SAFE_TO_SPEND_STORAGE_KEY))
+    return parseSafeToSpendSettings(localStorage.getItem(SAFE_TO_SPEND_STORAGE_KEY))
   } catch {
     return null
   }
 }
 
-/** Settings live in this browser only. */
+/** Settings live on the server, so every device shares them. */
 export function useSafeToSpendSettings() {
-  const [settings, setSettings] = useState(loadSettings)
+  const [{ data, error }, refetch] = useQuery<{ safeToSpendSettings?: string | null }>({ query: SAFE_TO_SPEND_SETTINGS_QUERY, requestPolicy: 'cache-and-network' })
+  const [{ fetching: saving }, runSave] = useMutation<{ setSafeToSpendSettings: string }, { settings: string }>(SET_SAFE_TO_SPEND_SETTINGS_MUTATION)
+  const stored = data?.safeToSpendSettings
+  const shared = useMemo(() => parseSafeToSpendSettings(stored), [stored])
 
-  function saveSettings(next: SafeToSpendSettings) {
-    setSettings(next)
-    try {
-      localStorage.setItem(SAFE_TO_SPEND_STORAGE_KEY, JSON.stringify(next))
-    } catch {
-      // localStorage may be unavailable
-    }
+  // Hand over what this device saved before settings were shared, unless another device got there first.
+  const deviceSettings = useMemo(loadDeviceSettings, [])
+  const needsHandover = data !== undefined && !error && !stored && deviceSettings !== null
+  const handedOver = useRef(false)
+  useEffect(() => {
+    if (!needsHandover || handedOver.current) return
+    handedOver.current = true
+    void runSave({ settings: JSON.stringify(deviceSettings) })
+  }, [deviceSettings, needsHandover, runSave])
+
+  /** Resolves to an error message, or null once saved. */
+  async function saveSettings(next: SafeToSpendSettings) {
+    const result = await runSave({ settings: JSON.stringify(next) })
+    return result.error ? (result.error.graphQLErrors[0]?.message ?? 'Could not reach Tallyo. Try again.') : null
   }
 
-  return { settings, saveSettings }
+  return {
+    error,
+    loaded: data !== undefined,
+    refetch: () => refetch({ requestPolicy: 'network-only' }),
+    saveSettings,
+    saving,
+    settings: shared ?? (needsHandover ? deviceSettings : null),
+  }
 }

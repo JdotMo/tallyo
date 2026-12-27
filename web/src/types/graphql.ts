@@ -855,6 +855,8 @@ export interface Query {
   creditCardStats: CreditCardStatsList;
   /** Portfolio allocation analysis across multiple views. */
   analysis: AnalysisReport;
+  /** Safe to Spend settings, as a JSON object whose shape the web app owns. Null until set up. */
+  safeToSpendSettings?: Maybe<Scalars['String']['output']>;
   /** Tax profiles per owner and year, newest year first. */
   taxProfiles: TaxProfileList;
   /**
@@ -1101,6 +1103,8 @@ export interface Mutation {
   deleteBudget: DeleteBudgetPayload;
   /** Copy all category budgets from one month to another, skipping existing rows. */
   copyBudgets: CopyBudgetsPayload;
+  /** Replace the Safe to Spend settings shared by every device. Returns what was stored. */
+  setSafeToSpendSettings: Scalars['String']['output'];
   setTaxProfile: SetTaxProfilePayload;
   deleteTaxProfile: DeleteTaxProfilePayload;
   createTaxPayStub: CreateTaxPayStubPayload;
@@ -1302,6 +1306,11 @@ export interface MutationdeleteBudgetArgs {
 
 export interface MutationcopyBudgetsArgs {
   input: CopyBudgetsInput;
+}
+
+
+export interface MutationsetSafeToSpendSettingsArgs {
+  settings: Scalars['String']['input'];
 }
 
 
