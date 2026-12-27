@@ -1,4 +1,4 @@
-import { BarChart3, ClipboardCheck, CreditCard, Landmark, Percent, PieChart, PiggyBank, Repeat2, Target, TrendingUp, WalletCards } from 'lucide-react'
+import { BarChart3, ClipboardCheck, CreditCard, Landmark, Percent, PieChart, PiggyBank, ReceiptText, Repeat2, Target, TrendingUp, WalletCards } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ExperimentalFlags } from '../auth/authContextValue'
 import { currentBudgetPath } from '../utils/dates'
@@ -13,6 +13,7 @@ export type NavItemId =
   | 'review'
   | 'recurring'
   | 'safe-to-spend'
+  | 'bills'
   | 'accounts'
   | 'budgets'
 
@@ -33,6 +34,7 @@ export const MAX_NAVBAR_ITEMS = 4
 
 export const ALL_NAV_ITEMS: NavItemDef[] = [
   { id: 'safe-to-spend', to: '/safe-to-spend', label: 'Safe to Spend', icon: PiggyBank, requiresRead: 'wealth', feature: 'transactions' },
+  { id: 'bills', to: '/bills', label: 'Bills', icon: ReceiptText, requiresRead: 'wealth', feature: 'transactions' },
   { id: 'net-worth', to: '/net-worth', label: 'Net Worth', icon: TrendingUp, requiresRead: 'wealth', feature: 'wealth' },
   { id: 'portfolio', to: '/portfolio', label: 'Portfolio', icon: PieChart, requiresRead: 'portfolio', feature: 'wealth' },
   { id: 'expenses', to: '/expenses/breakdown', label: 'Expenses', icon: BarChart3, requiresRead: 'spending', feature: 'transactions' },

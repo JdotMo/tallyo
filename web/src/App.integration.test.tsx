@@ -850,6 +850,7 @@ describe('App integration', () => {
     '/review/assets',
     '/recurring',
     '/safe-to-spend',
+    '/bills',
     '/accounts',
     '/accounts/acct-1',
     '/accounts/acct-1/info',

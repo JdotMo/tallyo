@@ -24,6 +24,7 @@ const settings: SafeToSpendSettings = {
   payFrequency: 'BIWEEKLY',
   savingsPerPaycheck: 100,
   billFund: null,
+  ownBills: [],
 }
 
 const power = { ...demo.recurringCharges.find((charge) => charge.merchantName === 'Pacific Gas & Electric')!, estimatedAmount: 150, nextExpectedDate: '2026-06-12', transactions: [] } satisfies RecurringCharge
@@ -139,13 +140,13 @@ describe('SafeToSpendPage', () => {
 
   it('shares what this device saved before settings were shared', async () => {
     setup({ saved: null })
-    const { billFund, ...older } = settings
+    const { billFund, ownBills, ...older } = settings
     localStorage.setItem(SAFE_TO_SPEND_STORAGE_KEY, JSON.stringify(older))
     const saves = acceptSaves()
     renderPage()
 
     expect(await screen.findByTestId('safe-amount')).toHaveTextContent('$4,000.00')
-    await waitFor(() => expect(saves).toEqual([{ ...older, billFund }]))
+    await waitFor(() => expect(saves).toEqual([{ ...older, billFund, ownBills }]))
   })
 
   it('prefers the shared settings over ones left on this device', async () => {

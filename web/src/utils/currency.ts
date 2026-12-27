@@ -69,3 +69,9 @@ export function transactionAmountClassName(amount: number) {
 export function maskAmount(formatted: string) {
   return formatted.replace(/\d+/g, (run) => '•'.repeat(Math.min(run.length, 6)))
 }
+
+/** A dollar amount someone typed, or null when it isn't one. Blank counts as zero. */
+export function parseDollars(value: string) {
+  const amount = Number(value.replace(/[$,\s]/g, ''))
+  return Number.isFinite(amount) && amount >= 0 ? amount : null
+}

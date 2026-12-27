@@ -2,8 +2,9 @@ import { useState, type FormEvent } from 'react'
 import { useCategories } from '../../hooks/useEntityQueries'
 import type { Account } from '../../types/graphql'
 import { accountDisplayLabel } from '../../utils/accounts'
+import { parseDollars } from '../../utils/currency'
 import type { AccountRole, PayFrequency, SafeToSpendSettings } from '../../utils/safeToSpend'
-import { isPaydayValid } from '../../utils/safeToSpendSettings'
+import { isDateValid } from '../../utils/safeToSpendSettings'
 import { FormError, SectionLabel, SelectField, TextField } from '../common/FormControls'
 import { Modal, ModalActions } from '../common/Modal'
 import { ModalHeader } from '../common/ModalHeader'
@@ -37,11 +38,6 @@ function defaultRoles(accounts: Account[]): Record<string, RoleChoice> {
   }))
 }
 
-function parseDollars(value: string) {
-  const amount = Number(value.replace(/[$,\s]/g, ''))
-  return Number.isFinite(amount) && amount >= 0 ? amount : null
-}
-
 export function SafeToSpendSettingsModal({ accounts, onClose, onSave, saving, settings }: {
   accounts: Account[]
   onClose: () => void
@@ -73,7 +69,7 @@ export function SafeToSpendSettingsModal({ accounts, onClose, onSave, saving, se
     const savingsPerPaycheck = parseDollars(savings)
     const perPaycheck = hasSavings && fundCategoryId ? parseDollars(fundPerPaycheck) : 0
     if (!choices.some((account) => roles[account.id] === 'SPENDING')) return setError('Choose at least one everyday spending account.')
-    if (!isPaydayValid(nextPayday)) return setError('Enter your next payday.')
+    if (!isDateValid(nextPayday)) return setError('Enter your next payday.')
     if (savingsPerPaycheck === null) return setError('Enter savings as a dollar amount, or leave it blank.')
     if (hasSavings && fundCategoryId && !perPaycheck) return setError('Enter how much you put away for the bill from each paycheck.')
     setError(await onSave({
@@ -86,6 +82,7 @@ export function SafeToSpendSettingsModal({ accounts, onClose, onSave, saving, se
       payFrequency,
       savingsPerPaycheck,
       billFund: perPaycheck ? { categoryId: fundCategoryId, perPaycheck } : null,
+      ownBills: settings?.ownBills ?? [],
     }))
   }
 

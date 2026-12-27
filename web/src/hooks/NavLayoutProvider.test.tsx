@@ -33,7 +33,7 @@ describe('NavLayoutProvider', () => {
 
     const expected = {
       navbar: ['transactions', 'accounts'],
-      sidemenu: ['recurring', 'safe-to-spend', 'net-worth', 'portfolio', 'expenses', 'cash-flow', 'taxes', 'budgets', 'review'],
+      sidemenu: ['recurring', 'safe-to-spend', 'bills', 'net-worth', 'portfolio', 'expenses', 'cash-flow', 'taxes', 'budgets', 'review'],
     }
 
     expect(screen.getByLabelText('layout')).toHaveTextContent(JSON.stringify(expected))
@@ -54,7 +54,7 @@ describe('NavLayoutProvider', () => {
 
     expect(JSON.parse(screen.getByLabelText('layout').textContent ?? '{}')).toEqual({
       navbar: ['expenses'],
-      sidemenu: ['transactions', 'safe-to-spend', 'net-worth', 'portfolio', 'cash-flow', 'taxes', 'budgets', 'review', 'recurring', 'accounts'],
+      sidemenu: ['transactions', 'safe-to-spend', 'bills', 'net-worth', 'portfolio', 'cash-flow', 'taxes', 'budgets', 'review', 'recurring', 'accounts'],
     })
   })
 
@@ -69,7 +69,7 @@ describe('NavLayoutProvider', () => {
 
     const expected = {
       navbar: ['net-worth', 'portfolio', 'expenses', 'cash-flow'],
-      sidemenu: ['transactions', 'review', 'budgets', 'recurring', 'accounts', 'safe-to-spend', 'taxes'],
+      sidemenu: ['transactions', 'review', 'budgets', 'recurring', 'accounts', 'safe-to-spend', 'bills', 'taxes'],
     }
 
     expect(screen.getByLabelText('layout')).toHaveTextContent(JSON.stringify(expected))
@@ -93,7 +93,7 @@ describe('NavLayoutProvider', () => {
 
     const expected = {
       navbar: ['net-worth', 'expenses', 'cash-flow', 'transactions'],
-      sidemenu: ['review', 'budgets', 'recurring', 'accounts', 'safe-to-spend', 'portfolio', 'taxes'],
+      sidemenu: ['review', 'budgets', 'recurring', 'accounts', 'safe-to-spend', 'bills', 'portfolio', 'taxes'],
     }
 
     expect(screen.getByLabelText('layout')).toHaveTextContent(JSON.stringify(expected))
@@ -129,7 +129,7 @@ describe('NavLayoutProvider', () => {
 
     const expected = {
       navbar: ['accounts', 'transactions'],
-      sidemenu: ['review', 'safe-to-spend', 'net-worth', 'portfolio', 'expenses', 'cash-flow', 'taxes', 'budgets', 'recurring'],
+      sidemenu: ['review', 'safe-to-spend', 'bills', 'net-worth', 'portfolio', 'expenses', 'cash-flow', 'taxes', 'budgets', 'recurring'],
     }
 
     expect(screen.getByLabelText('layout')).toHaveTextContent(JSON.stringify(expected))

@@ -83,7 +83,7 @@ describe('LayoutSection', () => {
 
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')).toEqual({
       navbar: ['portfolio', 'expenses', 'net-worth'],
-      sidemenu: ['cash-flow', 'budgets', 'transactions', 'review', 'recurring', 'accounts', 'safe-to-spend', 'taxes'],
+      sidemenu: ['cash-flow', 'budgets', 'transactions', 'review', 'recurring', 'accounts', 'safe-to-spend', 'bills', 'taxes'],
     })
   })
 

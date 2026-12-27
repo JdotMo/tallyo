@@ -1,7 +1,8 @@
 import { addDays, addMonths, differenceInCalendarDays, startOfDay } from 'date-fns'
-import type { Account, RecurrenceInterval, RecurringCharge, Transaction } from '../types/graphql'
+import type { Account, RecurringCharge, Transaction } from '../types/graphql'
 import { accountNetContributionUSD } from './accounts'
-import { localDateKeyFromDatetime, parseLocalDate, toDateInputValue } from './dates'
+import { addInterval, listBills, transactionDate, type Bill, type OwnBill } from './bills'
+import { parseLocalDate, toDateInputValue } from './dates'
 
 export type AccountRole = 'SPENDING' | 'RESERVE' | 'CARD' | 'SAVINGS'
 export type PayFrequency = 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY'
@@ -17,6 +18,7 @@ export type SafeToSpendSettings = {
   payFrequency: PayFrequency
   savingsPerPaycheck: number
   billFund: BillFund | null
+  ownBills: OwnBill[]
 }
 
 export type BillFundStatus = {
@@ -50,13 +52,7 @@ export type SafeToSpendResult = {
   reserveBalance: number | null
 }
 
-/** How far back transactions are needed to find the latest reserve income, recently paid bills and a late monthly bill. */
-export const LOOKBACK_DAYS = 62
-
 const RESERVE_INCOME_WINDOW_DAYS = 7
-const PAID_AMOUNT_TOLERANCE = 0.35
-// How early or late a bill may post and still count as the expected one.
-const POSTING_SLACK_DAYS: Record<RecurrenceInterval, number> = { WEEKLY: 2, BIWEEKLY: 4, MONTHLY: 7, QUARTERLY: 7, YEARLY: 7 }
 
 function toCentsRounded(amount: number) {
   return Math.round(amount * 100) / 100
@@ -64,16 +60,6 @@ function toCentsRounded(amount: number) {
 
 function sumBy<T>(items: T[], amount: (item: T) => number) {
   return toCentsRounded(items.reduce((sum, item) => sum + amount(item), 0))
-}
-
-function addInterval(date: Date, interval: RecurrenceInterval, count: number) {
-  switch (interval) {
-    case 'WEEKLY': return addDays(date, 7 * count)
-    case 'BIWEEKLY': return addDays(date, 14 * count)
-    case 'MONTHLY': return addMonths(date, count)
-    case 'QUARTERLY': return addMonths(date, 3 * count)
-    case 'YEARLY': return addMonths(date, 12 * count)
-  }
 }
 
 /** The pay period containing `today`. On payday itself the new period has already started. */
@@ -98,15 +84,6 @@ export function accountsMissingBalance(accounts: Account[], settings: SafeToSpen
   })
 }
 
-// Zelle and ACH names end in a reference that changes every time.
-function payeeKey(name: string | null | undefined) {
-  return (name ?? '').toLowerCase().split(/\s+/).filter((word) => word && !/\d/.test(word)).join(' ')
-}
-
-function transactionDate(transaction: Transaction) {
-  return localDateKeyFromDatetime(transaction.datetime)
-}
-
 function transfersOf(transactions: Transaction[], accountIds: Set<string>, since: string) {
   return transactions.filter((transaction) => accountIds.has(transaction.account.id) && transaction.category.kind === 'TRANSFER' && transactionDate(transaction) >= since)
 }
@@ -126,46 +103,6 @@ function reserveIncomeStillHeld(transactions: Transaction[], settings: SafeToSpe
   return Math.max(0, toCentsRounded(sumBy(current, (transaction) => -transaction.amount) - transfersInto(transactions, reserveIds, firstReceived)))
 }
 
-// Recurring charges refresh weekly, so a bill paid since then only shows up in the ledger.
-function latestPayment(charge: RecurringCharge, expected: Date, interval: RecurrenceInterval, transactions: Transaction[]) {
-  const earliest = toDateInputValue(addDays(expected, -POSTING_SLACK_DAYS[interval]))
-  const payees = new Set([charge.merchantName, ...charge.transactions.flatMap((transaction) => [transaction.merchantName, transaction.originalName])].map(payeeKey).filter(Boolean))
-  return transactions
-    .filter((transaction) => transactionDate(transaction) >= earliest
-      && Math.abs(transaction.amount - charge.estimatedAmount) <= charge.estimatedAmount * PAID_AMOUNT_TOLERANCE
-      && [transaction.merchantName, transaction.originalName].some((name) => payees.has(payeeKey(name))))
-    .map(transactionDate)
-    .sort()
-    .at(-1)
-}
-
-function latestTransaction(charge: RecurringCharge) {
-  return [...charge.transactions].sort((left, right) => right.datetime.localeCompare(left.datetime)).at(0)
-}
-
-function chargeCategoryId(charge: RecurringCharge) {
-  return (charge.category ?? latestTransaction(charge)?.category)?.id
-}
-
-function billsForCharge(charge: RecurringCharge, transactions: Transaction[], payerIds: Set<string>, today: Date, payday: Date): UpcomingBill[] {
-  const { interval, nextExpectedDate } = charge
-  if (!charge.isActive || !interval || !nextExpectedDate || charge.estimatedAmount <= 0) return []
-  if (charge.category && charge.category.kind !== 'EXPENSE') return []
-  const latest = latestTransaction(charge)
-  if (latest && !payerIds.has(latest.account.id)) return []
-
-  const expected = parseLocalDate(nextExpectedDate)
-  const paid = latestPayment(charge, expected, interval, transactions)
-  const first = paid ? addInterval(parseLocalDate(paid), interval, 1) : expected
-  const earliest = addDays(today, -POSTING_SLACK_DAYS[interval])
-
-  const bills: UpcomingBill[] = []
-  for (let count = 0, date = first; date < payday; count += 1, date = addInterval(first, interval, count)) {
-    if (date >= earliest) bills.push({ id: `${charge.id}-${count}`, name: charge.merchantName, amount: charge.estimatedAmount, date: toDateInputValue(date), overdue: date < today })
-  }
-  return bills
-}
-
 function totalBalance(accounts: Account[]) {
   return accounts.length > 0 && accounts.every((account) => accountNetContributionUSD(account) !== null)
     ? sumBy(accounts, (account) => accountNetContributionUSD(account) ?? 0)
@@ -179,7 +116,8 @@ type FundPlan = Pick<BillFundStatus, 'name' | 'billAmount' | 'dueDate' | 'needed
   fromThisPaycheck: number
 }
 
-function planBillFund(payments: Transaction[], settings: SafeToSpendSettings, today: Date, payday: Date): FundPlan | null {
+/** `edited` is the user's own amount and due date for the bill, when they have changed it. */
+function planBillFund(payments: Transaction[], settings: SafeToSpendSettings, today: Date, payday: Date, edited?: Bill): FundPlan | null {
   const fund = settings.billFund
   if (!fund) return null
   const paid = payments.filter((transaction) => transaction.category.id === fund.categoryId && transaction.amount > 0)
@@ -187,8 +125,8 @@ function planBillFund(payments: Transaction[], settings: SafeToSpendSettings, to
   if (!lastPaid) return null
 
   const latest = paid.filter((transaction) => transactionDate(transaction) === lastPaid)
-  const billAmount = sumBy(latest, (transaction) => transaction.amount)
-  const due = addMonths(parseLocalDate(lastPaid), 1)
+  const billAmount = edited?.amount ?? sumBy(latest, (transaction) => transaction.amount)
+  const due = edited?.due[0] ? parseLocalDate(edited.due[0]) : addMonths(parseLocalDate(lastPaid), 1)
   const dueBeforePayday = due < payday
 
   // A paycheck that lands the day the bill is paid goes towards the next one.
@@ -251,7 +189,10 @@ export function calculateSafeToSpend({ accounts, charges, now, settings, transac
   const spendingBalance = sumBy(spending, (account) => accountNetContributionUSD(account) ?? 0)
   const heldForReserve = reserveIncomeStillHeld(settled, settings, spendingIds, idsOf(reserve))
   const savingsBalance = totalBalance(savings)
-  const plan = savingsBalance === null ? null : planBillFund(payments, settings, today, payday)
+  const basicPlan = savingsBalance === null ? null : planBillFund(payments, settings, today, payday)
+  const allBills = listBills({ charges, fundCategoryId: basicPlan ? settings.billFund!.categoryId : null, own: settings.ownBills, payday, payerIds, today, transactions: settled })
+  const editedFundBill = allBills.find((bill) => bill.notCounted === 'FUND' && bill.own)
+  const plan = basicPlan && editedFundBill ? planBillFund(payments, settings, today, payday, editedFundBill) : basicPlan
   const inSavings = plan ? Math.min(plan.needed, Math.max(0, savingsBalance ?? 0)) : 0
   const billFund = plan && {
     name: plan.name,
@@ -261,9 +202,10 @@ export function calculateSafeToSpend({ accounts, charges, now, settings, transac
     inSavings,
     shortfall: toCentsRounded(plan.needed - inSavings),
   }
-  const bills = charges
-    .filter((charge) => !billFund || chargeCategoryId(charge) !== settings.billFund?.categoryId)
-    .flatMap((charge) => billsForCharge(charge, payments, payerIds, today, payday))
+  const bills = allBills
+    .filter((bill) => bill.notCounted === null)
+    .flatMap((bill) => bill.due.map((date): UpcomingBill => ({ id: `${bill.id}-${date}`, name: bill.name, amount: bill.amount, date, overdue: parseLocalDate(date) < today })))
+    .filter((bill) => parseLocalDate(bill.date) < payday)
     .sort((left, right) => left.date.localeCompare(right.date) || right.amount - left.amount)
   const billsTotal = sumBy(bills, (bill) => bill.amount)
   const cardsOwed = sumBy(cards, (account) => Math.max(0, -(accountNetContributionUSD(account) ?? 0)))

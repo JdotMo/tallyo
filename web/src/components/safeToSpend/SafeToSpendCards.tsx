@@ -4,7 +4,7 @@ import { formatCurrency, formatSignedCurrency } from '../../utils/currency'
 import { formatDisplayDate } from '../../utils/dates'
 import { pluralize } from '../../utils/pluralize'
 import type { SafeToSpendResult } from '../../utils/safeToSpend'
-import { Button } from '../common/Button'
+import { Button, ButtonLink } from '../common/Button'
 import { Card, FormWarning } from '../common/FormControls'
 
 export function SafeToSpendHero({ billsKnown, onEdit, result }: { billsKnown: boolean; onEdit: () => void; result: SafeToSpendResult }) {
@@ -86,7 +86,10 @@ export function SavingsCard({ fundExpected, result }: { fundExpected: boolean; r
 export function UpcomingBillsCard({ result }: { result: SafeToSpendResult }) {
   return (
     <Card aria-label="Bills before payday" as="section">
-      <h2 className="px-4 py-3.5 text-sm font-semibold text-text-1">Bills before payday</h2>
+      <div className="flex items-center justify-between gap-3 px-4 py-2.5">
+        <h2 className="text-sm font-semibold text-text-1">Bills before payday</h2>
+        <ButtonLink size="sm" to="/bills" variant="secondary">All bills</ButtonLink>
+      </div>
       {result.bills.length === 0 ? (
         <p className="border-t border-border px-4 py-3 text-sm text-text-muted">Nothing expected.</p>
       ) : (

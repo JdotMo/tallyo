@@ -9,6 +9,7 @@ import { AuthGate } from './components/common/AuthGate'
 import { Button } from './components/common/Button'
 import { AuthPageShell } from './components/common/SignInPanel'
 import { AppShell } from './components/layout/AppShell'
+import { BillsPage } from './pages/BillsPage'
 import { BudgetPage } from './pages/BudgetPage'
 import { CashFlowPage } from './pages/CashFlowPage'
 import { EmailChallengePage } from './pages/EmailChallengePage'
@@ -211,6 +212,7 @@ function AppRoutes() {
             <Route element={defaultReviewRoute === '/' ? <Navigate replace to={defaultRoute} /> : <Navigate replace to={defaultReviewRoute} />} path="review" />
             <Route element={transactionFeaturePage(canReadTransactions, <RecurringPage />)} path="recurring" />
             <Route element={transactionFeaturePage(canReadTransactions && canReadAccounts && canReadWealth && !disableWealthTracking, <SafeToSpendPage />)} path="safe-to-spend" />
+            <Route element={transactionFeaturePage(canReadTransactions && canReadAccounts && canReadWealth && !disableWealthTracking, <BillsPage />)} path="bills" />
             <Route element={<Navigate replace to={!disableTransactionTracking && canReadTransactions ? '/settings/rules' : '/settings/general'} />} path="rules" />
             <Route element={<Navigate replace to={disableTransactionTracking ? '/settings/general' : '/settings/categories'} />} path="categories" />
             <Route element={<Navigate replace to="/settings/access" />} path="access" />

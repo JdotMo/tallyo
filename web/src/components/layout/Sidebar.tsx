@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { BarChart3, ClipboardCheck, CreditCard, Landmark, PanelLeftClose, PanelLeftOpen, Percent, PieChart, PiggyBank, Repeat2, Settings, Target, TrendingUp, WalletCards } from 'lucide-react'
+import { BarChart3, ClipboardCheck, CreditCard, Landmark, PanelLeftClose, PanelLeftOpen, Percent, PieChart, PiggyBank, ReceiptText, Repeat2, Settings, Target, TrendingUp, WalletCards } from 'lucide-react'
 import { NavLink, useLocation } from 'react-router'
 import { useAuth } from '../../auth/useAuth'
 import { usePermissions } from '../../hooks/usePermissions'
@@ -69,7 +69,10 @@ export function Sidebar({ collapsed, hasReviewItems, hasSettingsIssue, onCollaps
 
       <nav aria-label="Main navigation" className="flex flex-1 flex-col gap-0.5">
         {canReadTransactions && canReadAccounts && canReadWealth && !disableTransactionTracking && !disableWealthTracking
-          ? renderCoreNavItem({ to: '/safe-to-spend', label: 'Safe to Spend', icon: PiggyBank })
+          ? [
+            renderCoreNavItem({ to: '/safe-to-spend', label: 'Safe to Spend', icon: PiggyBank }),
+            renderCoreNavItem({ to: '/bills', label: 'Bills', icon: ReceiptText }),
+          ]
           : null}
         {canReadWealth && !disableWealthTracking ? (
           <NavLink className={stickyNavLinkClass('/net-worth')} key="/net-worth" title={collapsed ? 'Net Worth' : undefined} {...stickyNavProps('/net-worth')}>

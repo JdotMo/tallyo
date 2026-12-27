@@ -27,6 +27,7 @@ const settings: SafeToSpendSettings = {
   payFrequency: 'BIWEEKLY',
   savingsPerPaycheck: 100,
   billFund: null,
+  ownBills: [],
 }
 
 const accounts = [account('checking', 3_000), account('rental', 900), account('visa', -400), account('savings', 50)]
@@ -56,6 +57,24 @@ describe('payPeriod', () => {
 })
 
 describe('calculateSafeToSpend', () => {
+  it('uses the edited amount and date of the bill saved up for', () => {
+    const mortgage = category('mortgage', 'EXPENSE')
+    const paid = transaction('checking', '2026-05-25', 2_000, 'Home Lender', mortgage)
+    const lender = charge('Home Lender', 2_000, '2026-06-25', { category: mortgage, transactions: [paid] })
+    const edited = { id: 'own', name: 'Home loan', amount: 2_100, dueDate: '2026-06-15', frequency: 'MONTHLY' as const, paidAs: 'home lender', chargeId: 'Home Lender', counted: true }
+    const result = (ownBills: SafeToSpendSettings['ownBills']) => calculate({
+      accounts: [account('checking', 3_000), account('savings', 5_000)], charges: [lender], transactions: [paid], settings: { ...settings, billFund: { categoryId: 'mortgage', perPaycheck: 900 }, ownBills },
+    })
+    expect(result([])).toMatchObject({ billsTotal: 0, billFund: { billAmount: 2_000, dueDate: '2026-06-25', needed: 900 } })
+    expect(result([edited])).toMatchObject({ billsTotal: 0, billFund: { billAmount: 2_100, dueDate: '2026-06-15', needed: 2_100 } })
+  })
+
+  it('takes added bills off, but not ones turned off', () => {
+    const bill = { id: 'own', name: 'Loan', amount: 480, dueDate: '2026-06-15', frequency: 'MONTHLY' as const, paidAs: 'alex', chargeId: null, counted: true }
+    expect(calculate({ settings: { ...settings, ownBills: [bill] } })).toMatchObject({ safe: 2_020, billsTotal: 480, bills: [{ name: 'Loan', date: '2026-06-15', overdue: false }] })
+    expect(calculate({ settings: { ...settings, ownBills: [{ ...bill, counted: false }] } })).toMatchObject({ safe: 2_500, bills: [] })
+  })
+
   it('takes cards and savings off the spending balance and leaves the reserve out', () => {
     expect(calculate()).toMatchObject({ safe: 2_500, spendingBalance: 3_000, cardsOwed: 400, savingsLeft: 100, reserveBalance: 900, daysLeft: 9, perDay: 277.78, payday: '2026-06-19' })
   })
