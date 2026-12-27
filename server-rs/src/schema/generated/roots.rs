@@ -104,6 +104,10 @@ pub trait QueryResolvers {
         ctx: &async_graphql::Context<'_>,
         input: AnalysisInput,
     ) -> impl std::future::Future<Output = async_graphql::Result<AnalysisReport>> + Send;
+    fn safe_to_spend_settings(
+        &self,
+        ctx: &async_graphql::Context<'_>,
+    ) -> impl std::future::Future<Output = async_graphql::Result<Option<String>>> + Send;
     fn tax_profiles(
         &self,
         ctx: &async_graphql::Context<'_>,
@@ -434,6 +438,16 @@ impl Query {
     ) -> async_graphql::Result<AnalysisReport> {
         async_graphql::Guard::check(&crate::graph::ScopeGuard::new("read:portfolio"), ctx).await?;
         QueryResolvers::analysis(self, ctx, input).await
+    }
+
+    /// Safe to Spend settings, as a JSON object whose shape the web app owns. Null until set up.
+    #[graphql(name = "safeToSpendSettings")]
+    async fn safe_to_spend_settings(&self, ctx: &async_graphql::Context<'_>) -> async_graphql::Result<Option<String>> {
+        nullable(ctx, async {
+            async_graphql::Guard::check(&crate::graph::ScopeGuard::new("read:wealth"), ctx).await?;
+            QueryResolvers::safe_to_spend_settings(self, ctx).await
+        })
+        .await
     }
 
     /// Tax profiles per owner and year, newest year first.
@@ -826,6 +840,11 @@ pub trait MutationResolvers {
         ctx: &async_graphql::Context<'_>,
         input: CopyBudgetsInput,
     ) -> impl std::future::Future<Output = async_graphql::Result<CopyBudgetsPayload>> + Send;
+    fn set_safe_to_spend_settings(
+        &self,
+        ctx: &async_graphql::Context<'_>,
+        settings: String,
+    ) -> impl std::future::Future<Output = async_graphql::Result<String>> + Send;
     fn set_tax_profile(
         &self,
         ctx: &async_graphql::Context<'_>,
@@ -1340,6 +1359,17 @@ impl Mutation {
     ) -> async_graphql::Result<CopyBudgetsPayload> {
         async_graphql::Guard::check(&crate::graph::ScopeGuard::new("write:budgets"), ctx).await?;
         MutationResolvers::copy_budgets(self, ctx, input).await
+    }
+
+    /// Replace the Safe to Spend settings shared by every device. Returns what was stored.
+    #[graphql(name = "setSafeToSpendSettings")]
+    async fn set_safe_to_spend_settings(
+        &self,
+        ctx: &async_graphql::Context<'_>,
+        #[graphql(name = "settings")] settings: String,
+    ) -> async_graphql::Result<String> {
+        async_graphql::Guard::check(&crate::graph::ScopeGuard::new("write:wealth"), ctx).await?;
+        MutationResolvers::set_safe_to_spend_settings(self, ctx, settings).await
     }
 
     #[graphql(name = "setTaxProfile")]

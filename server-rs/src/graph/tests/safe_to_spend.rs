@@ -33,7 +33,13 @@ async fn safe_to_spend_settings_round_trip() -> Result<()> {
 #[tokio::test]
 async fn safe_to_spend_settings_need_wealth_scopes() -> Result<()> {
     let fixture = seed().await?;
-    let without = |denied: Scope| ALL_SCOPES.iter().copied().filter(|scope| *scope != denied).collect::<Vec<_>>();
+    let without = |denied: Scope| {
+        ALL_SCOPES
+            .iter()
+            .copied()
+            .filter(|scope| *scope != denied)
+            .collect::<Vec<_>>()
+    };
     let (_, errors) = fixture.execute(READ, without("read:wealth".parse()?)).await?;
     assert_eq!(errors[0].message, "forbidden: read:wealth access required");
     let (_, errors) = fixture
